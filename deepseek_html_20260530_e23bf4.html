@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#6366f1">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22%D0%A2%D1%80%D0%B5%D0%BA%D0%B5%D1%80%20%D0%BF%D1%80%D0%B8%D0%B2%D1%8B%D1%87%D0%B5%D0%BA%22%2C%22short_name%22%3A%22%D0%9F%D1%80%D0%B8%D0%B2%D1%8B%D1%87%D0%BA%D0%B8%22%2C%22start_url%22%3A%22.%2F%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%23f4f6fb%22%2C%22theme_color%22%3A%22%236366f1%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%20100%20100'%3E%3Ccircle%20cx%3D'50'%20cy%3D'50'%20r%3D'45'%20fill%3D'%236366f1'%2F%3E%3Ctext%20x%3D'50'%20y%3D'70'%20text-anchor%3D'middle'%20font-size%3D'50'%20fill%3D'white'%3E%E2%9C%93%3C%2Ftext%3E%3C%2Fsvg%3E%22%2C%22sizes%22%3A%22100x100%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%7D%5D%7D">
+  <title>Трекер привычек</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family: system-ui, sans-serif; background:#f4f6fb; color:#1f2937; display:flex; justify-content:center; padding:1rem; }
+    #app { width:100%; max-width:500px; display:flex; flex-direction:column; gap:1.2rem; }
+    .tabs { display:flex; background:white; border-radius:16px; padding:0.3rem; box-shadow:0 2px 12px rgba(0,0,0,0.04); }
+    .tab { flex:1; text-align:center; padding:0.6rem; border-radius:12px; font-weight:600; color:#6b7280; transition:0.2s; cursor:pointer; }
+    .tab.active { background:#6366f1; color:white; }
+    .page { display:none; flex-direction:column; gap:1rem; }
+    .page.active { display:flex; }
+    .card { background:white; border-radius:16px; padding:1rem; box-shadow:0 2px 12px rgba(0,0,0,0.04); }
+    button { background:#6366f1; color:white; border:none; border-radius:12px; padding:0.6rem 1.2rem; font-weight:600; cursor:pointer; }
+    button.secondary { background:#e0e7ff; color:#6366f1; }
+    input, select { border:1px solid #e5e7eb; border-radius:10px; padding:0.6rem; font-size:0.95rem; width:100%; }
+    .habit-item { display:flex; align-items:center; justify-content:space-between; padding:0.6rem 0; border-bottom:1px solid #f3f4f6; }
+    .habit-name { font-weight:500; }
+    .check-circle { width:2rem; height:2rem; border-radius:50%; border:2px solid #d1d5db; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+    .check-circle.done { background:#6366f1; border-color:#6366f1; color:white; }
+    .progress-bar { height:8px; background:#e5e7eb; border-radius:4px; margin:0.5rem 0; }
+    .progress-fill { height:100%; background:#6366f1; border-radius:4px; transition:0.3s; }
+    .reminder-row { display:flex; gap:0.5rem; align-items:center; margin:0.4rem 0; }
+    .calendar-grid { display:grid; grid-template-columns: repeat(7, 1fr); gap:0.3rem; text-align:center; }
+    .cal-cell { padding:0.5rem 0; border-radius:8px; font-size:0.8rem; }
+    .chart-bar { height:20px; background:#6366f1; border-radius:4px; margin-bottom:2px; transition:0.2s; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div class="tabs">
+    <div class="tab active" data-page="today">Сегодня</div>
+    <div class="tab" data-page="calendar">Календарь</div>
+    <div class="tab" data-page="progress">Прогресс</div>
+    <div class="tab" data-page="settings">Настройки</div>
+  </div>
+
+  <!-- Сегодня -->
+  <div id="page-today" class="page active">
+    <div class="card">
+      <h2 id="date-title"></h2>
+      <div class="progress-bar"><div class="progress-fill" id="day-progress" style="width:0%"></div></div>
+      <p id="day-stats"></p>
+    </div>
+    <div id="today-habits"></div>
+  </div>
+
+  <!-- Календарь (месяц) -->
+  <div id="page-calendar" class="page">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <button id="prev-month">←</button>
+      <strong id="month-title"></strong>
+      <button id="next-month">→</button>
+    </div>
+    <div class="calendar-grid" id="calendar-grid"></div>
+    <button id="today-month-btn" class="secondary" style="margin-top:0.5rem;">Сегодня</button>
+  </div>
+
+  <!-- Прогресс -->
+  <div id="page-progress" class="page">
+    <div class="card">
+      <h3>Последние 30 дней</h3>
+      <div id="chart-container" style="display:flex; align-items:flex-end; height:120px; gap:2px; margin-top:0.5rem;"></div>
+      <div style="display:flex; justify-content:space-between; font-size:0.7rem; color:#6b7280;">
+        <span>30 дн. назад</span><span>сегодня</span>
+      </div>
+    </div>
+    <div class="card" id="product-stats"></div>
+  </div>
+
+  <!-- Настройки -->
+  <div id="page-settings" class="page">
+    <button id="add-habit-btn">➕ Новая привычка</button>
+    <button id="add-ritual-btn">🧴 Новый ритуал</button>
+    <button id="manage-products-btn">💄 Библиотека продуктов</button>
+    <hr>
+    <button id="export-btn">📤 Экспорт данных</button>
+    <input type="file" id="import-file" accept=".json" style="display:none">
+    <button id="import-btn" class="secondary">📥 Импорт</button>
+    <hr>
+    <button id="request-notif-btn">🔔 Запросить разрешение уведомлений</button>
+    <div id="reminders-section"></div>
+  </div>
+</div>
+
+<!-- Модальное окно -->
+<div id="modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); justify-content:center; align-items:center; z-index:100;">
+  <div style="background:white; border-radius:20px; padding:1.5rem; width:90%; max-width:400px; max-height:80vh; overflow-y:auto;">
+    <h3 id="modal-title"></h3>
+    <input id="modal-name" placeholder="Название">
+    <div id="modal-steps"></div>
+    <div id="modal-reminders" style="margin:1rem 0;">
+      <label>Напоминания</label>
+      <div id="reminder-list-modal"></div>
+      <button id="add-reminder-btn" class="secondary">+ Добавить время</button>
+    </div>
+    <div style="display:flex; gap:0.5rem; justify-content:flex-end; margin-top:1rem;">
+      <button class="secondary" id="modal-cancel">Отмена</button>
+      <button id="modal-save">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- Модалка продуктов -->
+<div id="product-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); justify-content:center; align-items:center; z-index:101;">
+  <div style="background:white; border-radius:20px; padding:1.5rem; width:90%; max-width:400px;">
+    <h3>Библиотека продуктов</h3>
+    <div id="product-list"></div>
+    <input id="new-product-name" placeholder="Название средства">
+    <button id="add-product-btn" style="margin-top:0.5rem;">Добавить</button>
+    <button class="secondary" id="close-product-modal" style="margin-top:0.5rem;">Закрыть</button>
+  </div>
+</div>
+
+<script>
+// ========== ДАННЫЕ ==========
+let habits = JSON.parse(localStorage.getItem('habits')) || [];
+let products = JSON.parse(localStorage.getItem('products')) || []; // {id, name}
+let currentDate = new Date().toISOString().slice(0,10);
+let calendarDate = new Date(); // для месяца календаря
+let editMode = null; // id привычки, если редактируем
+
+function saveAll() {
+  localStorage.setItem('habits', JSON.stringify(habits));
+  localStorage.setItem('products', JSON.stringify(products));
+}
+
+// ========== УВЕДОМЛЕНИЯ (проверка каждые 30 сек) ==========
+function checkReminders() {
+  if (Notification.permission !== 'granted') return;
+  const now = new Date();
+  const currentTime = now.getHours()*60 + now.getMinutes();
+  const dayOfWeek = now.getDay() || 7; // 1-7 пн-вс
+  habits.forEach(h => {
+    if (h.reminders) {
+      h.reminders.forEach(r => {
+        const [hStr, mStr] = r.time.split(':');
+        const reminderTime = parseInt(hStr)*60 + parseInt(mStr);
+        if (reminderTime === currentTime && r.days.includes(dayOfWeek) && !r.lastFired?.includes(currentDate)) {
+          new Notification('Напоминание', { body: `Не забудь выполнить: ${h.name}`, icon: 'data:image/svg+xml,...' });
+          r.lastFired = r.lastFired || [];
+          r.lastFired.push(currentDate);
+          saveAll();
+        }
+      });
+    }
+  });
+}
+setInterval(checkReminders, 30000);
+checkReminders(); // сразу при загрузке
+
+// ========== ОТОБРАЖЕНИЕ СЕГОДНЯ ==========
+function renderToday() {
+  document.getElementById('date-title').textContent = new Date().toLocaleDateString('ru-RU', { weekday:'long', day:'numeric', month:'long' });
+  let total = 0, done = 0;
+  const container = document.getElementById('today-habits');
+  container.innerHTML = '';
+  habits.forEach(h => {
+    const dateDone = h.type === 'simple' ? h.dates?.includes(currentDate) : false;
+    if (h.type === 'simple') {
+      total++; if(dateDone) done++;
+      container.appendChild(createHabitRow(h, dateDone));
+    } else if (h.type === 'ritual') {
+      const steps = h.steps || [];
+      const stepsDone = steps.filter(s => s.dates?.includes(currentDate)).length;
+      total += steps.length; done += stepsDone;
+      const card = document.createElement('div'); card.className = 'card';
+      card.innerHTML = `<div style="display:flex; justify-content:space-between;"><strong>${h.name}</strong><span>${stepsDone}/${steps.length}</span></div>`;
+      steps.forEach(s => {
+        const sDone = s.dates?.includes(currentDate) || false;
+        const stepRow = document.createElement('div'); stepRow.className = 'habit-item';
+        stepRow.innerHTML = `<span>${s.name}</span><div class="check-circle ${sDone?'done':''}" data-step-id="${s.id}" data-ritual-id="${h.id}">${sDone?'✓':''}</div>`;
+        stepRow.querySelector('.check-circle').onclick = () => toggleStep(h.id, s.id, currentDate);
+        card.appendChild(stepRow);
+      });
+      container.appendChild(card);
+    }
+  });
+  const pct = total ? Math.round(done/total*100) : 0;
+  document.getElementById('day-progress').style.width = pct+'%';
+  document.getElementById('day-stats').textContent = `Выполнено ${done} из ${total} пунктов`;
+}
+
+function createHabitRow(habit, done) {
+  const div = document.createElement('div'); div.className = 'habit-item';
+  div.innerHTML = `<span>${habit.name}</span><div style="display:flex; gap:0.5rem;"><div class="check-circle ${done?'done':''}" data-habit-id="${habit.id}">${done?'✓':''}</div><button class="secondary" data-edit="${habit.id}" style="font-size:0.8rem;">✏️</button></div>`;
+  div.querySelector('.check-circle').onclick = () => toggleHabit(habit.id, currentDate);
+  div.querySelector('[data-edit]').onclick = () => openEditModal(habit);
+  return div;
+}
+
+function toggleHabit(id, date) {
+  const h = habits.find(h=>h.id===id);
+  if(!h) return;
+  const idx = h.dates.indexOf(date);
+  if(idx>-1) h.dates.splice(idx,1); else h.dates.push(date);
+  saveAll(); renderToday();
+}
+function toggleStep(ritualId, stepId, date) {
+  const r = habits.find(h=>h.id===ritualId);
+  const step = r?.steps?.find(s=>s.id===stepId);
+  if(!step) return;
+  const idx = step.dates.indexOf(date);
+  if(idx>-1) step.dates.splice(idx,1); else step.dates.push(date);
+  saveAll(); renderToday();
+}
+
+// ========== КАЛЕНДАРЬ (МЕСЯЦ) ==========
+function renderCalendar() {
+  const year = calendarDate.getFullYear();
+  const month = calendarDate.getMonth();
+  document.getElementById('month-title').textContent = new Date(year, month).toLocaleDateString('ru-RU', { month:'long', year:'numeric' });
+  const firstDay = new Date(year, month, 1).getDay() || 7; // пн=1
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const grid = document.getElementById('calendar-grid');
+  grid.innerHTML = 'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(d => `<div style="font-weight:600; padding:0.3rem;">${d}</div>`).join('');
+  for (let i=1; i<firstDay; i++) grid.innerHTML += '<div></div>';
+  for (let d=1; d<=daysInMonth; d++) {
+    const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    let completed=0, total=0;
+    habits.forEach(h => {
+      if(h.type==='simple') { total++; if(h.dates?.includes(dateStr)) completed++; }
+      else { h.steps.forEach(s=>{ total++; if(s.dates?.includes(dateStr)) completed++; }); }
+    });
+    const pct = total ? completed/total : 0;
+    const bg = pct === 0 ? '#f3f4f6' : `rgba(99,102,241,${0.2 + pct*0.8})`;
+    grid.innerHTML += `<div class="cal-cell" style="background:${bg}; font-weight:${pct>0?'bold':'normal'}; cursor:pointer;" data-date="${dateStr}">${d}</div>`;
+  }
+  document.querySelectorAll('.cal-cell').forEach(cell => {
+    cell.onclick = () => {
+      currentDate = cell.dataset.date;
+      document.querySelector('.tab[data-page="today"]').click();
+      renderToday();
+    };
+  });
+}
+
+document.getElementById('prev-month').onclick = ()=>{ calendarDate.setMonth(calendarDate.getMonth()-1); renderCalendar(); };
+document.getElementById('next-month').onclick = ()=>{ calendarDate.setMonth(calendarDate.getMonth()+1); renderCalendar(); };
+document.getElementById('today-month-btn').onclick = ()=>{ calendarDate = new Date(); renderCalendar(); };
+
+// ========== АНАЛИТИКА ==========
+function renderProgress() {
+  const container = document.getElementById('chart-container');
+  container.innerHTML = '';
+  const today = new Date();
+  for (let i=29; i>=0; i--) {
+    const d = new Date(today); d.setDate(d.getDate()-i);
+    const ds = d.toISOString().slice(0,10);
+    let completed=0, total=0;
+    habits.forEach(h => {
+      if(h.type==='simple') { total++; if(h.dates?.includes(ds)) completed++; }
+      else { h.steps.forEach(s=>{ total++; if(s.dates?.includes(ds)) completed++; }); }
+    });
+    const pct = total ? (completed/total)*100 : 0;
+    const bar = document.createElement('div');
+    bar.className = 'chart-bar';
+    bar.style.width = '100%';
+    bar.style.height = pct+'px';
+    bar.title = `${ds}: ${Math.round(pct)}%`;
+    container.appendChild(bar);
+  }
+  // Статистика продуктов
+  const productStats = document.getElementById('product-stats');
+  if (products.length === 0) {
+    productStats.innerHTML = '<p>Добавьте продукты в библиотеку, чтобы видеть частоту использования.</p>';
+    return;
+  }
+  const freq = {};
+  products.forEach(p => freq[p.name] = 0);
+  habits.forEach(h => {
+    if (h.type === 'ritual') {
+      h.steps.forEach(s => {
+        if (s.productName && freq[s.productName] !== undefined) {
+          freq[s.productName] += (s.dates?.length || 0);
+        }
+      });
+    }
+  });
+  productStats.innerHTML = '<h3>Использование продуктов (всего отметок)</h3>' + Object.entries(freq)
+    .map(([name, count]) => `<div>🧴 ${name}: ${count} раз</div>`).join('');
+}
+
+// ========== МОДАЛКИ ==========
+let modalContext = { mode: null, habitId: null };
+
+function openAddModal(mode) {
+  modalContext = { mode, habitId: null };
+  document.getElementById('modal-title').textContent = mode==='habit' ? 'Новая привычка' : 'Новый ритуал';
+  document.getElementById('modal-name').value = '';
+  document.getElementById('modal-steps').innerHTML = '';
+  if (mode === 'ritual') {
+    document.getElementById('modal-steps').innerHTML = '<button id="add-step-btn" class="secondary">+ Добавить шаг</button>';
+    document.getElementById('add-step-btn').onclick = () => addStepInput();
+  }
+  document.getElementById('modal-reminders').style.display = 'block';
+  document.getElementById('reminder-list-modal').innerHTML = '';
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function openEditModal(habit) {
+  modalContext = { mode: habit.type, habitId: habit.id };
+  document.getElementById('modal-title').textContent = 'Редактировать';
+  document.getElementById('modal-name').value = habit.name;
+  if (habit.type === 'ritual') {
+    document.getElementById('modal-steps').innerHTML = habit.steps.map(s => `
+      <input value="${s.name}" data-step-id="${s.id}" placeholder="Шаг">`).join('') + 
+      '<button id="add-step-btn" class="secondary">+ Добавить шаг</button>';
+    document.getElementById('add-step-btn').onclick = () => addStepInput();
+  } else {
+    document.getElementById('modal-steps').innerHTML = '';
+  }
+  document.getElementById('reminder-list-modal').innerHTML = (habit.reminders || []).map((r, idx) => `
+    <div class="reminder-row">
+      <input type="time" value="${r.time}">
+      <select multiple style="height:auto;">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((d,i) => `<option value="${i+1}" ${r.days.includes(i+1)?'selected':''}>${d}</option>`).join('')}</select>
+      <button class="secondary remove-reminder">X</button>
+    </div>`).join('');
+  document.getElementById('modal-reminders').style.display = 'block';
+  document.getElementById('modal').style.display = 'flex';
+  attachReminderEvents();
+}
+
+function addStepInput() {
+  const stepsDiv = document.getElementById('modal-steps');
+  const input = document.createElement('input');
+  input.placeholder = 'Название шага';
+  stepsDiv.insertBefore(input, document.getElementById('add-step-btn'));
+}
+
+document.getElementById('modal-cancel').onclick = () => document.getElementById('modal').style.display = 'none';
+document.getElementById('modal-save').onclick = () => {
+  const name = document.getElementById('modal-name').value.trim();
+  if (!name) return;
+  const reminders = [...document.querySelectorAll('#reminder-list-modal .reminder-row')].map(row => {
+    const time = row.querySelector('input[type="time"]').value;
+    const days = [...row.querySelector('select').selectedOptions].map(o => parseInt(o.value));
+    return { time, days, lastFired: [] };
+  });
+  if (modalContext.mode === 'habit') {
+    if (modalContext.habitId) {
+      const h = habits.find(h=>h.id===modalContext.habitId);
+      h.name = name;
+      h.reminders = reminders;
+    } else {
+      habits.push({ id: Date.now(), type:'simple', name, dates:[], reminders });
+    }
+  } else if (modalContext.mode === 'ritual') {
+    const stepInputs = [...document.querySelectorAll('#modal-steps input')].map(inp => inp.value.trim()).filter(Boolean);
+    const steps = stepInputs.map(name => ({ id: Date.now()+Math.random(), name, dates:[], productName: '' }));
+    if (modalContext.habitId) {
+      const h = habits.find(h=>h.id===modalContext.habitId);
+      h.name = name;
+      h.steps = steps;
+      h.reminders = reminders;
+    } else {
+      habits.push({ id: Date.now(), type:'ritual', name, steps, reminders });
+    }
+  }
+  saveAll(); renderToday(); document.getElementById('modal').style.display = 'none';
+};
+
+document.getElementById('add-reminder-btn').onclick = () => {
+  const list = document.getElementById('reminder-list-modal');
+  list.innerHTML += `<div class="reminder-row">
+    <input type="time" value="08:00">
+    <select multiple style="height:auto;">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map((d,i) => `<option value="${i+1}" selected>${d}</option>`).join('')}</select>
+    <button class="secondary remove-reminder">X</button>
+  </div>`;
+  attachReminderEvents();
+};
+
+function attachReminderEvents() {
+  document.querySelectorAll('.remove-reminder').forEach(btn => btn.onclick = function() { this.parentElement.remove(); });
+}
+
+// ========== БИБЛИОТЕКА ПРОДУКТОВ ==========
+document.getElementById('manage-products-btn').onclick = () => {
+  renderProductList();
+  document.getElementById('product-modal').style.display = 'flex';
+};
+document.getElementById('close-product-modal').onclick = () => document.getElementById('product-modal').style.display = 'none';
+document.getElementById('add-product-btn').onclick = () => {
+  const name = document.getElementById('new-product-name').value.trim();
+  if (name && !products.find(p=>p.name===name)) {
+    products.push({ id: Date.now(), name });
+    saveAll();
+    renderProductList();
+    document.getElementById('new-product-name').value = '';
+  }
+};
+
+function renderProductList() {
+  const list = document.getElementById('product-list');
+  list.innerHTML = products.map(p => `<div>🧴 ${p.name} <button data-del="${p.id}" class="secondary" style="font-size:0.7rem;">Удалить</button></div>`).join('');
+  document.querySelectorAll('[data-del]').forEach(btn => btn.onclick = function() {
+    products = products.filter(p => p.id != this.dataset.del);
+    saveAll(); renderProductList();
+  });
+}
+
+// ========== ЭКСПОРТ / ИМПОРТ ==========
+document.getElementById('export-btn').onclick = () => {
+  const data = { habits, products };
+  const blob = new Blob([JSON.stringify(data)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'habits_backup.json'; a.click();
+};
+document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
+document.getElementById('import-file').onchange = (e) => {
+  const file = e.target.files[0];
+  const reader = new FileReader();
+  reader.onload = () => {
+    const data = JSON.parse(reader.result);
+    if (data.habits) habits = data.habits;
+    if (data.products) products = data.products;
+    saveAll(); renderToday(); renderCalendar();
+  };
+  reader.readAsText(file);
+};
+
+// ========== НАВИГАЦИЯ ==========
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.onclick = () => {
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+    document.getElementById('page-'+tab.dataset.page).classList.add('active');
+    if (tab.dataset.page === 'calendar') renderCalendar();
+    if (tab.dataset.page === 'progress') renderProgress();
+  };
+});
+
+// Запрос разрешения уведомлений
+document.getElementById('request-notif-btn').onclick = () => {
+  Notification.requestPermission().then(perm => alert(perm === 'granted' ? 'Разрешено' : 'Отказано'));
+};
+
+// ========== ИНИЦИАЛИЗАЦИЯ ==========
+renderToday();
+renderCalendar();
+</script>
+</body>
+</html>
